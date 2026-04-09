@@ -1,0 +1,254 @@
+<!DOCTYPE html>
+<html lang="es" x-data="tmsaApp()" x-init="init()">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>med basha</title>
+
+  <!-- Alpine debe ir SIEMPRE arriba -->
+  <script src="https://unpkg.com/alpinejs@3.x.x/dist/cdn.min.js" defer></script>
+
+  <!-- Tailwind -->
+  <script src="https://cdn.tailwindcss.com"></script>
+
+  <!-- html2pdf -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
+
+  <style>
+    [x-cloak] { display: none !important; }
+  </style>
+</head>
+
+<body class="bg-slate-100 dark:bg-slate-900 dark:text-slate-100 min-h-screen">
+
+  <!-- HEADER -->
+  <header class="bg-sky-700 text-white px-4 py-3">
+    <h1 class="font-semibold text-lg">med basha</h1>
+    <p class="text-xs opacity-80">Registro de jornadas TMSA</p>
+  </header>
+
+  <!-- NAV -->
+  <nav class="flex text-sm bg-slate-200 dark:bg-slate-800">
+    <button class="flex-1 py-2" :class="screen===1?'bg-white dark:bg-slate-900 font-semibold':''" @click="screen=1">Día</button>
+    <button class="flex-1 py-2" :class="screen===2?'bg-white dark:bg-slate-900 font-semibold':''" @click="screen=2; calcularCierres()">Mes</button>
+    <button class="flex-1 py-2" :class="screen===3?'bg-white dark:bg-slate-900 font-semibold':''" @click="screen=3">Historial</button>
+    <button class="flex-1 py-2" :class="screen===4?'bg-white dark:bg-slate-900 font-semibold':''" @click="screen=4">Ajustes</button>
+  </nav>
+
+  <!-- CONTENIDO -->
+  <main class="p-4 space-y-4">
+
+    <!-- PANTALLA 1: DÍA -->
+    <section x-show="screen===1" x-cloak>
+      <label class="block text-sm font-medium mb-1">Fecha</label>
+      <input type="date" class="w-full p-2 rounded border" x-model="selectedDate" @change="loadDay()">
+
+      <div class="grid grid-cols-2 gap-4 mt-4">
+        <div>
+          <label class="text-sm">Entrada</label>
+          <input type="time" class="w-full p-2 rounded border" x-model="form.entrada" @input="calcularTodo()">
+        </div>
+        <div>
+          <label class="text-sm">Salida</label>
+          <input type="time" class="w-full p-2 rounded border" x-model="form.salida" @input="calcularTodo()">
+        </div>
+      </div>
+
+      <div class="grid grid-cols-2 gap-4 mt-4">
+        <div>
+          <label class="text-sm">Km inicio</label>
+          <input type="number" class="w-full p-2 rounded border" x-model.number="form.kmInicio">
+        </div>
+        <div>
+          <label class="text-sm">Km final</label>
+          <input type="number" class="w-full p-2 rounded border" x-model.number="form.kmFinal">
+        </div>
+      </div>
+
+      <div class="grid grid-cols-2 gap-4 mt-4">
+        <div>
+          <label class="text-sm">Bus</label>
+          <input type="text" class="w-full p-2 rounded border" x-model="form.bus">
+        </div>
+        <div>
+          <label class="text-sm">Línea</label>
+          <input type="text" class="w-full p-2 rounded border" x-model="form.linea">
+        </div>
+      </div>
+
+      <label class="block text-sm mt-4">Notas</label>
+      <textarea class="w-full p-2 rounded border" rows="2" x-model="form.notas"></textarea>
+
+      <div class="bg-white rounded shadow p-4 mt-4 text-sm">
+        <p>Horas: <strong x-text="form.horas.toFixed(2)"></strong></p>
+        <p>Nocturnidad: <strong x-text="form.nocturnidad.toFixed(2)"></strong></p>
+        <p>Dieta: <strong x-text="form.dieta"></strong></p>
+        <p>Km totales: <strong x-text="kmTotales()"></strong></p>
+      </div>
+
+      <div class="flex gap-3 mt-4">
+        <button class="flex-1 bg-sky-600 text-white py-2 rounded" @click="guardarDia()">Guardar</button>
+        <button class="flex-1 bg-slate-500 text-white py-2 rounded" @click="resetForm()">Limpiar</button>
+      </div>
+    </section>
+
+    <!-- PANTALLA 2: MES -->
+    <section x-show="screen===2" x-cloak>
+      <input type="month" class="p-2 rounded border" x-model="selectedMonth" @change="calcularCierres()">
+
+      <div class="bg-white rounded shadow p-4 mt-4 text-sm">
+        <h2 class="font-semibold mb-2">Resumen mensual</h2>
+        <p>Horas: <strong x-text="cierres.mes.horas.toFixed(2)"></strong></p>
+        <p>Nocturnidad: <strong x-text="cierres.mes.nocturnidad.toFixed(2)"></strong></p>
+        <p>Dietas comida: <strong x-text="cierres.mes.dietasComida"></strong></p>
+        <p>Dietas cena: <strong x-text="cierres.mes.dietasCena"></strong></p>
+        <p>Km: <strong x-text="cierres.mes.km"></strong></p>
+      </div>
+    </section>
+
+    <!-- PANTALLA 3: HISTORIAL -->
+    <section x-show="screen===3" x-cloak>
+      <template x-for="(item, fecha) in orderedHistory()" :key="fecha">
+        <div class="bg-white rounded shadow p-3 mt-2 cursor-pointer"
+             @click="selectedDate=fecha; loadDay(); screen=1">
+          <p class="font-semibold text-xs" x-text="fecha"></p>
+          <p>Horas: <span x-text="item.horas.toFixed(2)"></span></p>
+        </div>
+      </template>
+    </section>
+
+    <!-- PANTALLA 4: AJUSTES -->
+    <section x-show="screen===4" x-cloak>
+      <p class="text-sm">Ajustes básicos</p>
+    </section>
+
+  </main>
+
+  <!-- SCRIPT PRINCIPAL (DEBE IR AL FINAL) -->
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js";
+    import {
+      getFirestore, doc, setDoc, getDoc, getDocs, collection
+    } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js";
+
+    const firebaseConfig = {
+      apiKey: "AIzaSyC7b6_T0ze2HgXiYHfvUeL12JSXE7ZKogc",
+      authDomain: "misturnos-fe3ea.firebaseapp.com",
+      projectId: "misturnos-fe3ea",
+      storageBucket: "misturnos-fe3ea.firebasestorage.app",
+      messagingSenderId: "1029095925443",
+      appId: "1:1029095925443:web:873240d85ac5160f392476"
+    };
+
+    const app = initializeApp(firebaseConfig);
+    const db = getFirestore(app);
+
+    window.tmsaApp = function () {
+      return {
+        screen: 1,
+        selectedDate: new Date().toISOString().slice(0,10),
+        selectedMonth: new Date().toISOString().slice(0,7),
+
+        form: {
+          entrada: "", salida: "",
+          kmInicio: 0, kmFinal: 0,
+          bus: "", linea: "",
+          notas: "",
+          horas: 0, nocturnidad: 0, dieta: ""
+        },
+
+        history: {},
+        cierres: { mes: { horas:0, nocturnidad:0, dietasComida:0, dietasCena:0, km:0 } },
+
+        async init() {
+          await this.loadAll();
+          this.loadDay();
+        },
+
+        kmTotales() {
+          return (this.form.kmFinal || 0) - (this.form.kmInicio || 0);
+        },
+
+        calcularTodo() {
+          if (!this.form.entrada || !this.form.salida) return;
+
+          const [h1,m1] = this.form.entrada.split(":").map(Number);
+          const [h2,m2] = this.form.salida.split(":").map(Number);
+
+          let ini = h1*60+m1;
+          let fin = h2*60+m2;
+          if (fin < ini) fin += 1440;
+
+          this.form.horas = (fin-ini)/60;
+
+          let noct = 0;
+          for (let i=ini; i<fin; i++) {
+            const h = Math.floor((i%1440)/60);
+            if (h>=22 || h<6) noct++;
+          }
+          this.form.nocturnidad = noct/60;
+
+          if (h2>=23) this.form.dieta="Cena";
+          else if (h2>=15) this.form.dieta="Comida";
+          else this.form.dieta="";
+        },
+
+        async guardarDia() {
+          const ref = doc(db, "medbasha_turnos", this.selectedDate);
+          await setDoc(ref, { ...this.form, fecha:this.selectedDate });
+          this.history[this.selectedDate] = { ...this.form };
+          alert("Guardado");
+        },
+
+        async loadDay() {
+          if (this.history[this.selectedDate]) {
+            this.form = { ...this.history[this.selectedDate] };
+            return;
+          }
+
+          const ref = doc(db, "medbasha_turnos", this.selectedDate);
+          const snap = await getDoc(ref);
+          if (snap.exists()) {
+            this.form = snap.data();
+            this.history[this.selectedDate] = { ...this.form };
+          } else {
+            this.form = { entrada:"", salida:"", kmInicio:0, kmFinal:0, bus:"", linea:"", notas:"", horas:0, nocturnidad:0, dieta:"" };
+          }
+        },
+
+        async loadAll() {
+          const snap = await getDocs(collection(db, "medbasha_turnos"));
+          snap.forEach(d => {
+            const data = d.data();
+            this.history[data.fecha] = data;
+          });
+        },
+
+        orderedHistory() {
+          return Object.fromEntries(
+            Object.entries(this.history).sort((a,b)=>a[0].localeCompare(b[0]))
+          );
+        },
+
+        calcularCierres() {
+          const mes = this.selectedMonth;
+          let tot = { horas:0, nocturnidad:0, dietasComida:0, dietasCena:0, km:0 };
+
+          for (const [fecha,d] of Object.entries(this.history)) {
+            if (!fecha.startsWith(mes)) continue;
+
+            tot.horas += d.horas || 0;
+            tot.nocturnidad += d.nocturnidad || 0;
+            if (d.dieta==="Comida") tot.dietasComida++;
+            if (d.dieta==="Cena") tot.dietasCena++;
+            tot.km += (d.kmFinal||0)-(d.kmInicio||0);
+          }
+
+          this.cierres.mes = tot;
+        }
+      };
+    };
+  </script>
+
+</body>
+</html>
